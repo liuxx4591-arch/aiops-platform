@@ -1,10 +1,10 @@
 # Alertmanager：接收 Prometheus 告警，负责分组、去重、路由和通知。
-# 当前仅发送到内部 Webhook 测试接收端，不接入邮件、钉钉或 AI 后端。
+# 正式告警写入 FastAPI/SQLite；severity=test 保留给 P2 的日志接收端。
 global:
   resolve_timeout: 2m
 
 route:
-  receiver: webhook-test
+  receiver: fastapi-backend
   # 同一主机、同一告警、同一级别的告警合并为一组。
   group_by: ["alertname", "instance", "severity"]
   group_wait: 10s       # 等待更多相关告警进入同一组
@@ -12,13 +12,13 @@ route:
   repeat_interval: 1h   # 未恢复告警的重复通知间隔，避免刷屏
 
   routes:
-    # 为后续 critical 告警预留更短的重复通知间隔。
-    - receiver: webhook-test
+    # critical 正式告警使用更短的重复通知间隔，仍写入 FastAPI。
+    - receiver: fastapi-backend
       matchers:
         - severity = "critical"
       repeat_interval: 30m
 
-    # 测试告警独立快速发送，测试规则验证后即移除。
+    # P2 测试告警独立发送到原日志接收端，不污染正式告警数据库。
     - receiver: webhook-test
       matchers:
         - severity = "test"
@@ -27,6 +27,11 @@ route:
       repeat_interval: 5m
 
 receivers:
+  - name: fastapi-backend
+    webhook_configs:
+      - url: "http://fastapi:8000/api/v1/alerts/webhook"
+        send_resolved: true
+
   - name: webhook-test
     webhook_configs:
       - url: "http://webhook-receiver:5001/"

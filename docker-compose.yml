@@ -1,6 +1,6 @@
 # =====================================================================
-# AI 智能运维监控平台 - 阶段1基础监控 + 阶段2告警系统
-# 组件：Prometheus、Node Exporter、Grafana、Alertmanager、Webhook 测试接收端
+# AI 智能运维监控平台 - P1基础监控 + P2告警 + P3 FastAPI/SQLite
+# 组件：Prometheus、Node Exporter、Grafana、Alertmanager、FastAPI、Webhook 测试端
 # 启动：docker compose up -d
 # 停止：docker compose down        （注意：不加 -v，保留数据卷）
 # =====================================================================
@@ -151,11 +151,46 @@ services:
     networks:
       - aiops-net
 
+  # ---------------------------------------------------------------
+  # FastAPI：接收正式告警、写入 SQLite，并查询 Prometheus 当前指标
+  # SQLite 使用宿主机绑定目录持久化，不新增命名数据卷。
+  # ---------------------------------------------------------------
+  fastapi:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: aiops-fastapi:p3
+    container_name: aiops-fastapi
+    restart: unless-stopped
+    ports:
+      - "${HOST_IP}:8000:8000"
+    environment:
+      - DATABASE_URL=sqlite:////data/alerts.db
+      - PROMETHEUS_URL=http://prometheus:9090
+    volumes:
+      - ./backend/data:/data
+    depends_on:
+      - prometheus
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: "0.5"
+    networks:
+      - aiops-net
+
 # ---------------------------------------------------------------------
 # 自定义网络：服务在同一网络内，可用服务名互相访问
 #   Prometheus   -> node-exporter:9100 / alertmanager:9093
 #   Grafana      -> prometheus:9090
-#   Alertmanager -> webhook-receiver:5001
+#   Alertmanager -> fastapi:8000（正式告警）/ webhook-receiver:5001（测试）
+#   FastAPI      -> prometheus:9090
 # ---------------------------------------------------------------------
 networks:
   aiops-net:

@@ -1,9 +1,10 @@
 # 敏感环境变量
 .env
 
-# 数据持久化目录（数据卷挂载，不需入库）
+# 数据持久化目录（运行数据，不需入库）
 grafana/data/
 prometheus/data/
+backend/data/
 
 # 日志
 *.log
