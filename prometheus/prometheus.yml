@@ -11,10 +11,16 @@
 
 global:
   scrape_interval: 15s        # 每 15 秒采集一次
-  evaluation_interval: 15s    # 每 15 秒评估一次告警规则（阶段2启用）
+  evaluation_interval: 15s    # 每 15 秒评估一次告警规则
   scrape_timeout: 10s         # 单次采集超时 10 秒
 
-# 告警规则文件（阶段2会创建，当前目录为空，不影响启动）
+# 将满足条件的告警发送给 Alertmanager，由它分组、去重和通知。
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+# 告警规则文件
 rule_files:
   - "/etc/prometheus/rules/*.yml"
 

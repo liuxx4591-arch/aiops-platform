@@ -1,0 +1,33 @@
+# Alertmanager：接收 Prometheus 告警，负责分组、去重、路由和通知。
+# 当前仅发送到内部 Webhook 测试接收端，不接入邮件、钉钉或 AI 后端。
+global:
+  resolve_timeout: 2m
+
+route:
+  receiver: webhook-test
+  # 同一主机、同一告警、同一级别的告警合并为一组。
+  group_by: ["alertname", "instance", "severity"]
+  group_wait: 10s       # 等待更多相关告警进入同一组
+  group_interval: 30s   # 组内容发生变化后，发送更新的最短间隔
+  repeat_interval: 1h   # 未恢复告警的重复通知间隔，避免刷屏
+
+  routes:
+    # 为后续 critical 告警预留更短的重复通知间隔。
+    - receiver: webhook-test
+      matchers:
+        - severity = "critical"
+      repeat_interval: 30m
+
+    # 测试告警独立快速发送，测试规则验证后即移除。
+    - receiver: webhook-test
+      matchers:
+        - severity = "test"
+      group_wait: 0s
+      group_interval: 10s
+      repeat_interval: 5m
+
+receivers:
+  - name: webhook-test
+    webhook_configs:
+      - url: "http://webhook-receiver:5001/"
+        send_resolved: true

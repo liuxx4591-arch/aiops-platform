@@ -1,7 +1,6 @@
 # =====================================================================
-# AI 智能运维监控平台 - 阶段1：基础监控系统
-# 组件：Prometheus（时序数据库+采集）、Node Exporter（主机指标采集）、
-#       Grafana（可视化）
+# AI 智能运维监控平台 - 阶段1基础监控 + 阶段2告警系统
+# 组件：Prometheus、Node Exporter、Grafana、Alertmanager、Webhook 测试接收端
 # 启动：docker compose up -d
 # 停止：docker compose down        （注意：不加 -v，保留数据卷）
 # =====================================================================
@@ -105,10 +104,58 @@ services:
     networks:
       - aiops-net
 
+  # ---------------------------------------------------------------
+  # Alertmanager：接收 Prometheus 告警，进行分组、去重、路由和通知
+  # 数据卷保存通知状态与静默配置；仅新增服务，不重建现有监控容器
+  # ---------------------------------------------------------------
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    container_name: aiops-alertmanager
+    restart: unless-stopped
+    ports:
+      - "${HOST_IP}:9093:9093"
+    volumes:
+      - ./alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager_data:/alertmanager
+    command:
+      - "--config.file=/etc/alertmanager/alertmanager.yml"
+      - "--storage.path=/alertmanager"
+    depends_on:
+      - webhook-receiver
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+          cpus: "0.5"
+    networks:
+      - aiops-net
+
+  # ---------------------------------------------------------------
+  # Webhook 测试接收端：使用 Python 标准库接收并打印告警 JSON
+  # 仅用于阶段二验证，不是 FastAPI 后端，也不接入 AI
+  # ---------------------------------------------------------------
+  webhook-receiver:
+    image: python:3.12-alpine
+    container_name: aiops-webhook-receiver
+    restart: unless-stopped
+    ports:
+      - "${HOST_IP}:5001:5001"
+    volumes:
+      - ./webhook/receiver.py:/app/receiver.py:ro
+    command: ["python", "/app/receiver.py"]
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+          cpus: "0.25"
+    networks:
+      - aiops-net
+
 # ---------------------------------------------------------------------
-# 自定义网络：三个服务在同一网络内，可用服务名互相访问
-#   Prometheus -> node-exporter:9100
-#   Grafana    -> prometheus:9090
+# 自定义网络：服务在同一网络内，可用服务名互相访问
+#   Prometheus   -> node-exporter:9100 / alertmanager:9093
+#   Grafana      -> prometheus:9090
+#   Alertmanager -> webhook-receiver:5001
 # ---------------------------------------------------------------------
 networks:
   aiops-net:
@@ -121,3 +168,4 @@ networks:
 volumes:
   prometheus_data:
   grafana_data:
+  alertmanager_data:

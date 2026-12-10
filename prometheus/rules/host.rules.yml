@@ -1,0 +1,34 @@
+# Linux 主机资源告警规则
+# Prometheus 每 15 秒评估一次；只有条件持续满足 for 指定时长才进入 firing。
+groups:
+  - name: host-resources
+    rules:
+      - alert: HostHighCpuUsage
+        expr: 100 - (avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 80
+        for: 5m
+        labels:
+          severity: warning
+          category: host
+        annotations:
+          summary: "主机 CPU 使用率持续过高"
+          description: "{{ $labels.instance }} 的 CPU 使用率已连续 5 分钟超过 80%，当前值 {{ $value | printf \"%.1f\" }}%。"
+
+      - alert: HostMemoryAvailableLow
+        expr: 100 * node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 15
+        for: 5m
+        labels:
+          severity: warning
+          category: host
+        annotations:
+          summary: "主机可用内存过低"
+          description: "{{ $labels.instance }} 的可用内存比例已连续 5 分钟低于 15%，当前仅 {{ $value | printf \"%.1f\" }}%。"
+
+      - alert: HostRootFilesystemLowSpace
+        expr: 100 * node_filesystem_avail_bytes{job="node-exporter",mountpoint="/",fstype!~"tmpfs|overlay|squashfs|devtmpfs"} / node_filesystem_size_bytes{job="node-exporter",mountpoint="/",fstype!~"tmpfs|overlay|squashfs|devtmpfs"} < 20
+        for: 5m
+        labels:
+          severity: warning
+          category: host
+        annotations:
+          summary: "根分区可用空间过低"
+          description: "{{ $labels.instance }} 根分区可用空间已连续 5 分钟低于 20%，当前仅 {{ $value | printf \"%.1f\" }}%。"
