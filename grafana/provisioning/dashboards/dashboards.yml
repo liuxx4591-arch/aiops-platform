@@ -1,0 +1,21 @@
+# =====================================================================
+# Grafana 仪表盘自动加载配置（provisioning）
+# 作用：告诉 Grafana 去哪个目录读取仪表盘 JSON 文件，自动加载
+# 仪表盘 JSON 放在 /var/lib/grafana/dashboards/（即宿主机 ./grafana/dashboards/）
+# 故障排查：
+#   - 仪表盘不出现，检查 ./grafana/dashboards/ 下是否有 .json 文件
+#   - 修改 JSON 后，Grafana 每 30 秒自动重新加载（updateIntervalSeconds）
+# =====================================================================
+apiVersion: 1
+
+providers:
+  - name: "default"
+    orgId: 1
+    folder: ""                 # 空字符串 = 放在 General 目录
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30  # 每 30 秒扫描一次目录，自动加载新/变更的仪表盘
+    allowUiUpdates: true
+    options:
+      path: /var/lib/grafana/dashboards
+      foldersFromFilesStructure: true

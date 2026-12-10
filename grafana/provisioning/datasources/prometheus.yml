@@ -1,0 +1,19 @@
+# =====================================================================
+# Grafana 数据源自动配置（provisioning）
+# 作用：Grafana 启动时自动创建 Prometheus 数据源，无需手动在网页添加
+# 组件通信：Grafana -> http://prometheus:9090（compose 网络内用服务名）
+# 故障排查：
+#   - 登录 Grafana -> Connections -> Data sources，看 Prometheus 是否存在
+#   - 若不存在，检查本文件路径是否挂载到 /etc/grafana/provisioning/datasources/
+#   - 连接测试失败，检查 prometheus 容器是否启动、网络是否互通
+# =====================================================================
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: prometheus       # 固定 uid，供仪表盘 JSON 引用
+    type: prometheus
+    access: proxy        # proxy 模式：Grafana 后端代理请求，浏览器不直连 Prometheus
+    url: http://prometheus:9090
+    isDefault: true      # 设为默认数据源，新面板默认用它
+    editable: false      # 禁止在 UI 上修改（防止误操作）

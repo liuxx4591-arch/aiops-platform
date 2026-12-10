@@ -1,0 +1,33 @@
+# =====================================================================
+# Prometheus 采集配置
+# 作用：告诉 Prometheus 去哪里、多久采集一次指标
+# 组件通信：Prometheus 通过 HTTP 抓取每个 target 的 /metrics 端点
+#   - prometheus 自身：localhost:9090/metrics
+#   - node-exporter：node-exporter:9100/metrics（同一 compose 网络，用服务名访问）
+# 故障排查：
+#   - 打开 http://<HOST_IP>:9090/targets 查看每个采集目标是否 UP
+#   - 若 DOWN，检查容器是否运行、网络是否互通、端口是否正确
+# =====================================================================
+
+global:
+  scrape_interval: 15s        # 每 15 秒采集一次
+  evaluation_interval: 15s    # 每 15 秒评估一次告警规则（阶段2启用）
+  scrape_timeout: 10s         # 单次采集超时 10 秒
+
+# 告警规则文件（阶段2会创建，当前目录为空，不影响启动）
+rule_files:
+  - "/etc/prometheus/rules/*.yml"
+
+# 采集目标列表
+scrape_configs:
+  # 采集 Prometheus 自身的指标
+  - job_name: "prometheus"
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  # 采集 Linux 主机指标（来自 node-exporter 容器）
+  - job_name: "node-exporter"
+    static_configs:
+      - targets: ["node-exporter:9100"]
+        labels:
+          instance: "aiops-host"   # 给这台主机起个名字，Grafana 里会显示

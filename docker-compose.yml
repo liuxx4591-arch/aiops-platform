@@ -1,0 +1,123 @@
+# =====================================================================
+# AI 智能运维监控平台 - 阶段1：基础监控系统
+# 组件：Prometheus（时序数据库+采集）、Node Exporter（主机指标采集）、
+#       Grafana（可视化）
+# 启动：docker compose up -d
+# 停止：docker compose down        （注意：不加 -v，保留数据卷）
+# =====================================================================
+
+services:
+  # ---------------------------------------------------------------
+  # Prometheus：时序数据库，定时抓取各 target 的指标并存储
+  # 对外端口：9090（Web UI + API）
+  # ---------------------------------------------------------------
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: aiops-prometheus
+    restart: unless-stopped
+    ports:
+      # 只绑定到指定主机 IP，不暴露到所有网卡（0.0.0.0）
+      - "${HOST_IP}:9090:9090"
+    volumes:
+      # 配置文件只读挂载
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      # 告警规则目录（阶段2会用到，先挂上空目录）
+      - ./prometheus/rules:/etc/prometheus/rules:ro
+      # 数据持久化：数据卷，容器删除后数据仍在
+      - prometheus_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--web.enable-lifecycle"   # 允许热加载配置（POST /-/reload）
+    # 资源限制：避免吃光宿主机内存，影响其他项目
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: "1.0"
+    networks:
+      - aiops-net
+
+  # ---------------------------------------------------------------
+  # Node Exporter：采集 Linux 主机的 CPU/内存/磁盘/网络等指标
+  # 对外端口：9100（指标输出 /metrics）
+  # 关键点：pid: host + 挂载 /proc /sys / 只读，才能看到宿主机指标
+  # ---------------------------------------------------------------
+  node-exporter:
+    image: prom/node-exporter:latest
+    container_name: aiops-node-exporter
+    restart: unless-stopped
+    pid: host   # 使用宿主机 PID 命名空间，才能看到所有进程
+    ports:
+      - "${HOST_IP}:9100:9100"
+    volumes:
+      # 只读挂载宿主机关键文件系统，供 node-exporter 读取
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+    command:
+      - "--path.procfs=/host/proc"
+      - "--path.sysfs=/host/sys"
+      - "--path.rootfs=/rootfs"
+      # 排除 Docker/k8s 等虚拟文件系统，避免噪音
+      - "--collector.filesystem.mount-points-exclude=^/(dev|proc|sys|var/lib/docker/.+|var/lib/kubelet/.+)($|/)"
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+          cpus: "0.5"
+    networks:
+      - aiops-net
+
+  # ---------------------------------------------------------------
+  # Grafana：可视化仪表盘，自动连接 Prometheus
+  # 对外端口：3000（Web UI）
+  # 密码通过 .env 注入，不写死在配置里
+  # ---------------------------------------------------------------
+  grafana:
+    # 固定使用 11.x 经典版：v13 新版内置 apiserver 过重，
+    # 在本机（5.2G 内存）会持续响应超时，故锁定轻量稳定版
+    image: grafana/grafana:11.4.0
+    container_name: aiops-grafana
+    restart: unless-stopped
+    ports:
+      - "${HOST_IP}:3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD}
+      - GF_USERS_ALLOW_SIGN_UP=false   # 禁止用户自行注册
+      - GF_ANALYTICS_CHECK_FOR_UPDATES=false        # 关闭更新检查，减少后台请求
+      - GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES=false
+    volumes:
+      # 数据持久化：用户/仪表盘/数据源配置
+      - grafana_data:/var/lib/grafana
+      # 自动 provisioning：启动时自动加载数据源和仪表盘
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      # 仪表盘 JSON 文件目录
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: "1.0"
+    networks:
+      - aiops-net
+
+# ---------------------------------------------------------------------
+# 自定义网络：三个服务在同一网络内，可用服务名互相访问
+#   Prometheus -> node-exporter:9100
+#   Grafana    -> prometheus:9090
+# ---------------------------------------------------------------------
+networks:
+  aiops-net:
+    driver: bridge
+
+# ---------------------------------------------------------------------
+# 命名数据卷：持久化数据，docker compose down 不会删除
+# 手动删除需：docker volume rm aiops-platform_prometheus_data 等
+# ---------------------------------------------------------------------
+volumes:
+  prometheus_data:
+  grafana_data:
