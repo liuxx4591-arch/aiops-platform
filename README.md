@@ -21,7 +21,6 @@
 | 前端 | 原生 HTML + JavaScript（无构建工具、无框架） |
 | 脚本 | Bash + Python 标准库 |
 
-选型原则：只用必要组件，不引入 Redis / Celery / Kubernetes / 前端框架，保证在一台 5 GiB 内存的虚拟机上可完整运行。
 
 ---
 
