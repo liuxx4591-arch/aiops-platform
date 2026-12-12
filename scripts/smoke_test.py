@@ -2,10 +2,12 @@
 """端到端自检脚本：仅使用标准库，不写数据库以外的任何内容。
 
 用法：
-    python3 scripts/smoke_test.py
+    python3 scripts/smoke_test.py --base-url http://127.0.0.1:8000
     BASE_URL=http://127.0.0.1:8000 python3 scripts/smoke_test.py
+    python3 scripts/smoke_test.py        # 默认 http://127.0.0.1:8000
 """
 
+import argparse
 import json
 import os
 import sys
@@ -14,7 +16,8 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
-BASE = os.getenv("BASE_URL", "http://192.168.80.130:8000").rstrip("/")
+DEFAULT_BASE_URL = "http://127.0.0.1:8000"
+BASE = DEFAULT_BASE_URL
 passed = 0
 failed = 0
 
@@ -48,6 +51,16 @@ def iso(value):
 
 
 def main():
+    global BASE
+    parser = argparse.ArgumentParser(description="AIOps 平台端到端自检")
+    parser.add_argument(
+        "--base-url",
+        help="测试目标地址，例如 http://YOUR_HOST_IP:8000（也可用 BASE_URL 环境变量）",
+    )
+    args = parser.parse_args()
+    BASE = (args.base_url or os.getenv("BASE_URL") or DEFAULT_BASE_URL).rstrip("/")
+    print(f"测试目标：{BASE}\n")
+
     now = datetime.now(timezone.utc)
     run_id = now.strftime("%Y%m%d%H%M%S")
     fingerprint = f"smoke-{run_id}"

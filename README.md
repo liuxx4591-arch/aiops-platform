@@ -6,6 +6,25 @@
 
 ---
 
+## 技术栈
+
+| 层次 | 选型 |
+|------|------|
+| 操作系统 | Ubuntu Linux（虚拟机） |
+| 容器编排 | Docker / Docker Compose |
+| 指标与告警 | Prometheus、Node Exporter、Alertmanager |
+| 可视化 | Grafana（数据源与仪表盘均为 provisioned 自动加载） |
+| 后端 | Python 3.12、FastAPI、Uvicorn |
+| 数据访问 | SQLAlchemy 2.x、SQLite |
+| HTTP 客户端 | httpx |
+| 大模型 | DeepSeek 官方 API（`deepseek-flash`，JSON Output） |
+| 前端 | 原生 HTML + JavaScript（无构建工具、无框架） |
+| 脚本 | Bash + Python 标准库 |
+
+选型原则：只用必要组件，不引入 Redis / Celery / Kubernetes / 前端框架，保证在一台 5 GiB 内存的虚拟机上可完整运行。
+
+---
+
 ## 架构
 
 ```mermaid
@@ -35,12 +54,12 @@ flowchart LR
 | FastAPI | 8000 | 告警接收、落库、查询、AI 诊断、静态页 |
 | Webhook 测试端 | 5001 | 仅接收 `severity=test`，写日志 |
 
-所有端口绑定在 `HOST_IP`（`192.168.80.130`），不监听全部网卡。
+所有端口只绑定在 `HOST_IP` 指定的网卡地址，不监听全部网卡。`HOST_IP` 是部署示例占位符（下文统一写作 `YOUR_HOST_IP`），请替换为你的实际主机 IP。
 
 ## 快速开始
 
 ```bash
-cd /home/dd/aiops-platform
+cd /path/to/aiops-platform
 
 # 1. 准备环境变量（不要把 .env 提交到 Git）
 cp .env.example .env
@@ -50,17 +69,17 @@ cp .env.example .env
 docker compose up -d
 
 # 3. 验证
-curl http://192.168.80.130:8000/api/v1/health
+curl http://YOUR_HOST_IP:8000/api/v1/health
 python3 scripts/smoke_test.py
 ```
 
 访问入口：
 
-- 告警与诊断页面：<http://192.168.80.130:8000/>
-- 接口文档：<http://192.168.80.130:8000/docs>
-- Grafana：<http://192.168.80.130:3000>
-- Prometheus：<http://192.168.80.130:9090>
-- 告警规则状态：<http://192.168.80.130:9090/rules>
+- 告警与诊断页面：<http://YOUR_HOST_IP:8000/>
+- 接口文档：<http://YOUR_HOST_IP:8000/docs>
+- Grafana：<http://YOUR_HOST_IP:3000>
+- Prometheus：<http://YOUR_HOST_IP:9090>
+- 告警规则状态：<http://YOUR_HOST_IP:9090/rules>
 
 ## 目录结构
 
@@ -109,10 +128,10 @@ aiops-platform/
 
 ```bash
 # 查询 firing 告警
-curl "http://192.168.80.130:8000/api/v1/alerts?status=firing&page=1&page_size=10"
+curl "http://YOUR_HOST_IP:8000/api/v1/alerts?status=firing&page=1&page_size=10"
 
 # 手动诊断
-curl -X POST "http://192.168.80.130:8000/api/v1/alerts/14/diagnose"
+curl -X POST "http://YOUR_HOST_IP:8000/api/v1/alerts/<id>/diagnose"
 ```
 
 ## 告警规则
@@ -126,6 +145,8 @@ curl -X POST "http://192.168.80.130:8000/api/v1/alerts/14/diagnose"
 `for: 5m` 用来过滤瞬时抖动。注意：CPU 规则使用 5 分钟均值，因此从开始加压到真正 firing 实际约 9 分钟（5 分钟均值爬升 + 5 分钟持续判定）。
 
 ## AI 诊断设计
+
+> **重要：AI 诊断仅作辅助参考，不能替代人工判断。** 系统不具备自动执行 Shell 命令、自动修改配置或自动修复故障的能力；所有排查建议都需人工确认后手动处理。
 
 **触发方式**
 
@@ -172,7 +193,7 @@ DURATION=640 WORKERS=4 ./scripts/drill_cpu.sh
 演练期间观察：
 
 ```bash
-curl -s http://192.168.80.130:9090/api/v1/rules | python3 -m json.tool | grep -A2 HostHighCpuUsage
+curl -s http://YOUR_HOST_IP:9090/api/v1/rules | python3 -m json.tool | grep -A2 HostHighCpuUsage
 ```
 
 预期过程：`inactive → pending（约 4 分钟）→ firing（再过 5 分钟）→ FastAPI 落库 → 负载停止后 resolved`。
@@ -182,6 +203,13 @@ curl -s http://192.168.80.130:9090/api/v1/rules | python3 -m json.tool | grep -A
 ## 自检
 
 ```bash
+# 方式一：命令行参数（推荐）
+python3 scripts/smoke_test.py --base-url http://YOUR_HOST_IP:8000
+
+# 方式二：环境变量
+BASE_URL=http://YOUR_HOST_IP:8000 python3 scripts/smoke_test.py
+
+# 方式三：本机默认 http://127.0.0.1:8000
 python3 scripts/smoke_test.py
 ```
 
@@ -204,4 +232,4 @@ python3 scripts/smoke_test.py
 | P2 | `920e235` | 告警规则 + Alertmanager 路由 + Webhook 测试端 |
 | P3 | `69c8119` | FastAPI + SQLite + 告警生命周期与查询 API |
 | P4 | `15043ec` | DeepSeek AI 诊断 + occurrence 去重 + 报告查询 |
-| P5 | 本次 | 展示页 + 演练脚本 + 自检脚本 + 文档 + 真实告警验证 |
+| P5 | `fccfac4` | 展示页 + 演练脚本 + 自检脚本 + 文档 + 真实告警验证 |
