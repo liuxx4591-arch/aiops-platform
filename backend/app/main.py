@@ -1,9 +1,11 @@
-"""FastAPI 应用入口：建表、注册路由、恢复中断任务、检查 SQLite 健康。"""
+"""FastAPI 应用入口：建表、注册路由、恢复中断任务、检查 SQLite 健康、托管静态页。"""
 
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -43,3 +45,8 @@ def health():
             },
         )
     return {"status": "ok", "database": "ok"}
+
+
+# 静态展示页：最后挂载到 "/"，前面的 /api 路由优先匹配。
+STATIC_DIR = Path(__file__).parent / "static"
+app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")

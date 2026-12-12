@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AIOps 告警与诊断</title>
+<style>
+  :root {
+    --bg: #0f1419;
+    --panel: #182027;
+    --panel-2: #1f2a33;
+    --border: #2b3742;
+    --text: #e6edf3;
+    --muted: #8b9aa8;
+    --accent: #4aa8ff;
+    --danger: #ff6b6b;
+    --ok: #3ddc84;
+    --warn: #ffb454;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, "Segoe UI", "Noto Sans SC", sans-serif;
+    font-size: 14px;
+  }
+  header {
+    padding: 18px 24px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+  }
+  h1 { font-size: 17px; margin: 0; font-weight: 600; }
+  h1 span { color: var(--muted); font-weight: 400; font-size: 13px; margin-left: 8px; }
+  .metrics { display: flex; gap: 18px; flex-wrap: wrap; }
+  .metric { min-width: 96px; }
+  .metric b { display: block; font-size: 18px; font-variant-numeric: tabular-nums; }
+  .metric small { color: var(--muted); font-size: 11px; }
+  main { padding: 20px 24px 60px; display: grid; gap: 18px; grid-template-columns: minmax(0,1.15fr) minmax(0,1fr); }
+  @media (max-width: 1000px) { main { grid-template-columns: 1fr; } }
+  section { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  .sec-head {
+    padding: 12px 16px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  }
+  .sec-head h2 { font-size: 13px; margin: 0; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+  .filters { display: flex; gap: 6px; }
+  button {
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+    padding: 5px 10px; border-radius: 6px; cursor: pointer; font-size: 12px;
+  }
+  button:hover { border-color: var(--accent); }
+  button.active { background: var(--accent); border-color: var(--accent); color: #06121f; font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border); font-size: 12.5px; }
+  th { color: var(--muted); font-weight: 500; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover { background: var(--panel-2); }
+  tbody tr.selected { background: #12324a; }
+  .badge { display: inline-block; padding: 2px 7px; border-radius: 20px; font-size: 11px; font-weight: 600; }
+  .badge.firing { background: rgba(255,107,107,.15); color: var(--danger); }
+  .badge.resolved { background: rgba(61,220,132,.13); color: var(--ok); }
+  .badge.completed { background: rgba(61,220,132,.13); color: var(--ok); }
+  .badge.failed { background: rgba(255,107,107,.15); color: var(--danger); }
+  .badge.pending, .badge.running { background: rgba(255,180,84,.15); color: var(--warn); }
+  .detail { padding: 16px; }
+  .detail h3 { margin: 0 0 4px; font-size: 14px; }
+  .detail .meta { color: var(--muted); font-size: 12px; margin-bottom: 14px; }
+  .kv { margin: 12px 0; }
+  .kv label { display: block; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; margin-bottom: 4px; }
+  .kv p { margin: 0; line-height: 1.65; }
+  .kv ul { margin: 0; padding-left: 18px; line-height: 1.7; }
+  .metrics-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+  .mini { background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
+  .mini b { display: block; font-size: 15px; font-variant-numeric: tabular-nums; }
+  .mini small { color: var(--muted); font-size: 10.5px; }
+  .empty { padding: 26px 16px; color: var(--muted); text-align: center; font-size: 12.5px; }
+  .err { color: var(--danger); }
+  .foot { color: var(--muted); font-size: 11px; padding: 10px 16px; border-top: 1px solid var(--border); }
+</style>
+</head>
+<body>
+<header>
+  <h1>AIOps 告警与诊断<span>Prometheus · Alertmanager · FastAPI · DeepSeek</span></h1>
+  <div class="metrics" id="metrics"></div>
+</header>
+
+<main>
+  <section>
+    <div class="sec-head">
+      <h2>告警记录</h2>
+      <div class="filters">
+        <button data-status="" class="active">全部</button>
+        <button data-status="firing">firing</button>
+        <button data-status="resolved">resolved</button>
+      </div>
+    </div>
+    <table>
+      <thead>
+        <tr><th>ID</th><th>告警</th><th>状态</th><th>级别</th><th>接收时间</th></tr>
+      </thead>
+      <tbody id="alerts"><tr><td colspan="5" class="empty">加载中…</td></tr></tbody>
+    </table>
+    <div class="foot" id="alerts-foot"></div>
+  </section>
+
+  <section>
+    <div class="detail" id="detail">
+      <div class="empty">点击左侧任意告警，查看详情与 AI 诊断</div>
+    </div>
+  </section>
+</main>
+
+<script>
+const state = { status: "", selected: null };
+
+function fmt(iso) {
+  if (!iso) return "—";
+  const d = new Date(iso.endsWith("Z") || iso.includes("+") ? iso : iso + "Z");
+  return isNaN(d) ? iso : d.toLocaleString("zh-CN", { hour12: false });
+}
+
+function badge(value) {
+  return `<span class="badge ${value}">${value}</span>`;
+}
+
+async function getJSON(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+
+async function loadMetrics() {
+  try {
+    const m = await getJSON("/api/v1/metrics/current");
+    document.getElementById("metrics").innerHTML = [
+      ["CPU", m.cpu_usage_percent, "%"],
+      ["内存", m.memory_usage_percent, "%"],
+      ["根分区", m.root_disk_usage_percent, "%"],
+    ].map(([k, v, u]) => `<div class="metric"><b>${v}${u}</b><small>${k}使用率</small></div>`).join("");
+  } catch (e) {
+    document.getElementById("metrics").innerHTML = `<div class="metric err">指标不可用</div>`;
+  }
+}
+
+async function loadAlerts() {
+  const tbody = document.getElementById("alerts");
+  try {
+    const q = new URLSearchParams({ page: 1, page_size: 50 });
+    if (state.status) q.set("status", state.status);
+    const data = await getJSON("/api/v1/alerts?" + q);
+    if (!data.items.length) {
+      tbody.innerHTML = `<tr><td colspan="5" class="empty">暂无告警</td></tr>`;
+    } else {
+      tbody.innerHTML = data.items.map(a => `
+        <tr data-id="${a.id}" class="${state.selected === a.id ? "selected" : ""}">
+          <td>${a.id}</td>
+          <td>${a.alertname}</td>
+          <td>${badge(a.status)}</td>
+          <td>${a.severity || "—"}</td>
+          <td>${fmt(a.received_at)}</td>
+        </tr>`).join("");
+      tbody.querySelectorAll("tr").forEach(tr => {
+        tr.onclick = () => selectAlert(Number(tr.dataset.id));
+      });
+    }
+    document.getElementById("alerts-foot").textContent = `共 ${data.total} 条，显示第 1 页 ${data.items.length} 条`;
+  } catch (e) {
+    tbody.innerHTML = `<tr><td colspan="5" class="empty err">加载失败：${e.message}</td></tr>`;
+  }
+}
+
+async function selectAlert(id) {
+  state.selected = id;
+  document.querySelectorAll("#alerts tr").forEach(tr =>
+    tr.classList.toggle("selected", Number(tr.dataset.id) === id));
+  const box = document.getElementById("detail");
+  box.innerHTML = `<div class="empty">加载中…</div>`;
+  try {
+    const alert = await getJSON(`/api/v1/alerts/${id}`);
+    let diagHTML = `<div class="empty" style="padding:16px 0">该告警暂无诊断记录</div>`;
+    try {
+      const d = await getJSON(`/api/v1/alerts/${id}/diagnosis`);
+      diagHTML = renderDiagnosis(d);
+    } catch (e) { /* 404 即无诊断 */ }
+
+    box.innerHTML = `
+      <h3>#${alert.id} ${alert.alertname}</h3>
+      <div class="meta">${badge(alert.status)} · ${alert.severity || "无级别"} · ${alert.instance || "未知实例"}</div>
+      <div class="kv"><label>摘要</label><p>${alert.summary || "—"}</p></div>
+      <div class="kv"><label>描述</label><p>${alert.description || "—"}</p></div>
+      <div class="kv"><label>时间</label><p>开始 ${fmt(alert.starts_at)} · 结束 ${fmt(alert.ends_at)}</p></div>
+      <div class="kv"><label>指纹</label><p style="font-family:monospace;font-size:11.5px">${alert.fingerprint}</p></div>
+      <hr style="border:0;border-top:1px solid var(--border);margin:16px 0">
+      ${diagHTML}`;
+  } catch (e) {
+    box.innerHTML = `<div class="empty err">加载失败：${e.message}</div>`;
+  }
+}
+
+function renderDiagnosis(d) {
+  const head = `
+    <div class="kv"><label>AI 诊断</label>
+      <p>${badge(d.status)} ${d.model_name || ""} ${d.finish_reason ? "· finish=" + d.finish_reason : ""}
+      ${d.attempt_count ? "· 尝试 " + d.attempt_count + " 次" : ""}</p>
+    </div>`;
+
+  if (d.status === "failed") {
+    return head + `<div class="kv"><label>失败原因</label><p class="err">${d.error_code || "未知"}：${d.error_message || ""}</p></div>`;
+  }
+  if (d.status !== "completed" || !d.result) {
+    return head + `<div class="empty">诊断进行中（${d.status}），稍后刷新</div>`;
+  }
+
+  const r = d.result;
+  const metrics = (d.context && d.context.metrics_snapshot && d.context.metrics_snapshot.metrics) || {};
+  const cards = Object.entries(metrics).map(([k, m]) => `
+    <div class="mini"><b>${m.status === "ok" ? m.value + (m.unit === "percent" ? "%" : "") : "—"}</b>
+      <small>${k}${m.status !== "ok" ? "（不可用）" : ""}</small></div>`).join("");
+
+  const list = (arr) => `<ul>${(arr || []).map(x => `<li>${x}</li>`).join("")}</ul>`;
+
+  return head + `
+    <div class="kv"><label>现象总结</label><p>${r.diagnosis}</p></div>
+    <div class="kv"><label>可能原因（推测）</label>${list(r.possible_causes)}</div>
+    <div class="kv"><label>指标证据</label>${list(r.evidence)}</div>
+    <div class="kv"><label>可能影响</label><p>${r.impact}</p></div>
+    <div class="kv"><label>排查建议（只读）</label>${list(r.recommendations)}</div>
+    <div class="kv"><label>置信度</label><p>${r.confidence}</p></div>
+    <div class="kv"><label>局限性</label>${list(r.limitations)}</div>
+    <div class="kv"><label>指标快照</label><div class="metrics-grid">${cards}</div></div>`;
+}
+
+document.querySelectorAll(".filters button").forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll(".filters button").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    state.status = btn.dataset.status;
+    loadAlerts();
+  };
+});
+
+loadMetrics();
+loadAlerts();
+setInterval(loadMetrics, 15000);
+setInterval(loadAlerts, 30000);
+</script>
+</body>
+</html>
