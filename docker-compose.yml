@@ -1,5 +1,5 @@
 # =====================================================================
-# AI 智能运维监控平台 - P1基础监控 + P2告警 + P3 FastAPI/SQLite
+# AI 智能运维监控平台 - P1监控 + P2告警 + P3告警处理 + P4 AI诊断
 # 组件：Prometheus、Node Exporter、Grafana、Alertmanager、FastAPI、Webhook 测试端
 # 启动：docker compose up -d
 # 停止：docker compose down        （注意：不加 -v，保留数据卷）
@@ -159,7 +159,7 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    image: aiops-fastapi:p3
+    image: aiops-fastapi:p4
     container_name: aiops-fastapi
     restart: unless-stopped
     ports:
@@ -167,6 +167,15 @@ services:
     environment:
       - DATABASE_URL=sqlite:////data/alerts.db
       - PROMETHEUS_URL=http://prometheus:9090
+      - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY:-}
+      - DEEPSEEK_BASE_URL=${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
+      - DEEPSEEK_MODEL=${DEEPSEEK_MODEL:-deepseek-flash}
+      - DEEPSEEK_TIMEOUT_SECONDS=${DEEPSEEK_TIMEOUT_SECONDS:-60}
+      - DEEPSEEK_MAX_TOKENS=${DEEPSEEK_MAX_TOKENS:-1200}
+      - DEEPSEEK_MIN_INTERVAL_SECONDS=${DEEPSEEK_MIN_INTERVAL_SECONDS:-5}
+      - AI_AUTO_DIAGNOSE=${AI_AUTO_DIAGNOSE:-false}
+      - AI_MAX_ALERT_TEXT_CHARS=${AI_MAX_ALERT_TEXT_CHARS:-2000}
+      - AI_MAX_CONTEXT_CHARS=${AI_MAX_CONTEXT_CHARS:-12000}
     volumes:
       - ./backend/data:/data
     depends_on:
